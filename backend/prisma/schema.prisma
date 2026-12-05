@@ -1,0 +1,178 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ConversationType {
+  DIRECT
+  GROUP
+}
+
+enum ReceiptStatus {
+  DELIVERED
+  READ
+}
+
+model User {
+  /// Permanent client-generated Hybrid Identity ID (e.g., usr_8f29a12...)
+  id                String   @id
+  username          String?  @unique
+  email             String?  @unique
+  passwordHash      String?
+  googleSub         String?  @unique
+  displayName       String
+  identityPublicKey String   // Base64 X25519 public key (never private key)
+  signingPublicKey  String   // Base64 Ed25519 public key (never private key)
+  keyFingerprint    String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  devices             Device[]
+  preKeyBundles       PreKeyBundle[]
+  conversationMembers ConversationMember[]
+  sentMessages        EncryptedMessage[]   @relation("SentMessages")
+  receivedMessages    EncryptedMessage[]   @relation("ReceivedMessages")
+  receipts            MessageReceipt[]
+  offlineQueueItems   OfflineQueueItem[]
+  refreshTokens       RefreshToken[]
+
+  @@index([username])
+  @@index([keyFingerprint])
+}
+
+model Device {
+  /// Client-generated permanent Device ID (e.g., dev_91ac32...)
+  id           String   @id
+  userId       String
+  deviceName   String
+  platform     String   @default("ANDROID")
+  fcmToken     String?
+  lastActiveAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preKeyBundles     PreKeyBundle[]
+  refreshTokens     RefreshToken[]
+  offlineQueueItems OfflineQueueItem[]
+
+  @@index([userId])
+}
+
+model PreKeyBundle {
+  id                    String   @id @default(uuid())
+  userId                String
+  deviceId              String
+  signedPreKey          String   // Base64 X25519 signed pre-key
+  signedPreKeySignature String   // Base64 Ed25519 signature by identity signing key
+  oneTimePreKeysJson    String   @default("[]") // JSON array of { keyId, publicKey }
+  keyVersion            Int      @default(1)
+  updatedAt             DateTime @updatedAt
+  createdAt             DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceId])
+  @@index([userId])
+}
+
+model Conversation {
+  id        String           @id
+  type      ConversationType @default(DIRECT)
+  title     String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  members  ConversationMember[]
+  messages EncryptedMessage[]
+}
+
+model ConversationMember {
+  conversationId String
+  userId         String
+  role           String   @default("MEMBER")
+  joinedAt       DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+}
+
+model EncryptedMessage {
+  /// Client-generated globally unique UUID for idempotent delivery
+  id               String   @id
+  conversationId   String
+  senderId         String
+  recipientId      String
+  senderDeviceId   String
+  encryptedPayload String   // Base64 AES-256-GCM ciphertext (zero plaintext stored)
+  nonce            String   // Base64 96-bit IV
+  ratchetHeader    String   // Base64/JSON ephemeral key & chain sequence metadata
+  signature        String   // Base64 Ed25519 signature over immutable metadata + ciphertext hash
+  clientCreatedAt  DateTime
+  serverReceivedAt DateTime @default(now())
+
+  conversation Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User               @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient    User               @relation("ReceivedMessages", fields: [recipientId], references: [id], onDelete: Cascade)
+  receipts     MessageReceipt[]
+  queueItems   OfflineQueueItem[]
+
+  @@index([conversationId, serverReceivedAt])
+  @@index([recipientId, serverReceivedAt])
+  @@index([senderId, serverReceivedAt])
+}
+
+model MessageReceipt {
+  id        String        @id @default(uuid())
+  messageId String
+  userId    String
+  deviceId  String
+  status    ReceiptStatus
+  timestamp DateTime      @default(now())
+
+  message EncryptedMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, status])
+  @@index([messageId])
+}
+
+model OfflineQueueItem {
+  id                String    @id @default(uuid())
+  recipientUserId   String
+  recipientDeviceId String?
+  messageId         String
+  delivered         Boolean   @default(false)
+  deliveredAt       DateTime?
+  createdAt         DateTime  @default(now())
+
+  recipient       User             @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+  recipientDevice Device?          @relation(fields: [recipientDeviceId], references: [id], onDelete: SetNull)
+  message         EncryptedMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([recipientUserId, messageId])
+  @@index([recipientUserId, delivered, createdAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  deviceId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deviceId])
+}
