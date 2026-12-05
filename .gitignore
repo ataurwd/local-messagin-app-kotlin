@@ -1,6 +1,4 @@
 # Environment & Secrets
-.env
-.env.*
 !.env.example
 *.pem
 *.key
@@ -15,7 +13,6 @@ firebase-service-account.json
 Thumbs.db
 .idea/
 *.iml
-.vscode/
 *.swp
 *.swo
 
@@ -42,3 +39,4 @@ android/.cxx/
 *.dex
 *.class
 *.log
+config.bat

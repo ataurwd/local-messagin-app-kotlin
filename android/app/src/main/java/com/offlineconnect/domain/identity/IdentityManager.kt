@@ -207,6 +207,68 @@ class IdentityManager @Inject constructor(
         )
     }
 
+    suspend fun saveLoggedInRemoteIdentity(
+        userId: String,
+        deviceId: String,
+        displayName: String,
+        username: String?,
+        email: String?,
+        identityPublicKey: String,
+        signingPublicKey: String,
+        keyFingerprint: String,
+    ): LocalUserEntity {
+        val now = System.currentTimeMillis()
+        // Ensure local keystore private keys exist for this device session
+        if (secretStorage.loadWrappedKey(KEY_SIGNING_PRIVATE) == null) {
+            val signingKeys = cryptoEngine.generateEd25519KeyPair()
+            secretStorage.saveWrappedKey(
+                KEY_SIGNING_PRIVATE,
+                secretStorage.encryptSecret(AndroidKeystoreManager.MASTER_KEY_ALIAS, signingKeys.privateKey),
+            )
+        }
+        if (secretStorage.loadWrappedKey(KEY_IDENTITY_PRIVATE) == null) {
+            val idKeys = cryptoEngine.generateX25519KeyPair()
+            secretStorage.saveWrappedKey(
+                KEY_IDENTITY_PRIVATE,
+                secretStorage.encryptSecret(AndroidKeystoreManager.MASTER_KEY_ALIAS, idKeys.privateKey),
+            )
+        }
+
+        identityDao.clearLocalUsers()
+        val user = LocalUserEntity(
+            userId = userId,
+            displayName = displayName,
+            username = username,
+            email = email,
+            identityPublicKey = identityPublicKey,
+            signingPublicKey = signingPublicKey,
+            keyFingerprint = keyFingerprint,
+            registrationStatus = RegistrationStatus.REGISTERED,
+            relayModeEnabled = false,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val deviceName = runCatching { "${Build.MANUFACTURER} ${Build.MODEL}".trim() }
+            .getOrDefault("Android Device")
+            .ifBlank { "Android Device" }
+        val device = LocalDeviceEntity(
+            deviceId = deviceId,
+            userId = userId,
+            deviceName = deviceName,
+            platform = "ANDROID",
+            isCurrentDevice = true,
+            lastSeenAt = now,
+            createdAt = now,
+        )
+        identityDao.upsertLocalUser(user)
+        identityDao.upsertDevice(device)
+        return user
+    }
+
+    suspend fun clearLocalIdentity() {
+        identityDao.clearLocalUsers()
+    }
+
     companion object {
         private const val KEY_SIGNING_PRIVATE = "wrapped_ed25519_private_v1"
         private const val KEY_IDENTITY_PRIVATE = "wrapped_x25519_private_v1"

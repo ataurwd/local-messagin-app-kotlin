@@ -44,6 +44,9 @@ interface IdentityDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDevice(device: LocalDeviceEntity)
+
+    @Query("DELETE FROM local_users")
+    suspend fun clearLocalUsers()
 }
 
 @Dao

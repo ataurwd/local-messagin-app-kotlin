@@ -55,6 +55,8 @@ fun OfflineConnectAppRoot(
     val localUser by viewModel.localUser.collectAsState()
     val themePref by viewModel.themePreference.collectAsState()
     val statusBanner by viewModel.statusBanner.collectAsState()
+    val authLoading by viewModel.authLoading.collectAsState()
+    val authError by viewModel.authError.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(statusBanner) {
@@ -65,7 +67,13 @@ fun OfflineConnectAppRoot(
 
     OfflineConnectTheme(preference = themePref) {
         if (localUser == null) {
-            OnboardingScreen(onCreateOfflineIdentity = viewModel::createOfflineIdentity)
+            OnboardingScreen(
+                isLoading = authLoading,
+                errorMessage = authError,
+                onRegister = viewModel::registerOnlineAccount,
+                onLogin = viewModel::loginOnlineAccount,
+                onCreateOfflineIdentity = viewModel::createOfflineIdentity,
+            )
             return@OfflineConnectTheme
         }
 
@@ -84,6 +92,7 @@ fun OfflineConnectAppRoot(
         val pendingCount by viewModel.pendingOutboundCount.collectAsState()
         val relayQueue by viewModel.relayQueue.collectAsState()
         val myQrPayload by viewModel.myQrPayload.collectAsState()
+        val remoteSearchResults by viewModel.remoteSearchResults.collectAsState()
 
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -126,13 +135,21 @@ fun OfflineConnectAppRoot(
                 composable(TopTab.CONTACTS.route) {
                     ContactsScreen(
                         contacts = contacts,
+                        remoteSearchResults = remoteSearchResults,
                         myQrPayload = myQrPayload,
+                        onSearchOnlineUsers = viewModel::searchOnlineUsers,
                         onLoadQr = viewModel::loadMyQrPayload,
                         onAddManualContact = viewModel::addManualContact,
                         onVerifyQrPayload = viewModel::verifyContactFromQr,
                         onStartChat = { contact ->
                             scope.launch {
                                 val convId = viewModel.getOrCreateDirectConversation(contact)
+                                navController.navigate("conversation/$convId")
+                            }
+                        },
+                        onStartRemoteChat = { remote ->
+                            scope.launch {
+                                val convId = viewModel.saveRemoteContactAndOpenChat(remote)
                                 navController.navigate("conversation/$convId")
                             }
                         },
@@ -162,6 +179,7 @@ fun OfflineConnectAppRoot(
                         themePreference = themePref,
                         onRelayModeChanged = viewModel::setRelayMode,
                         onThemeChanged = viewModel::setThemePreference,
+                        onLogout = viewModel::logout,
                     )
                 }
                 composable(

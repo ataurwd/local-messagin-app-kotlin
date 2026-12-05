@@ -48,15 +48,19 @@ import com.offlineconnect.core.offline.DiscoveredPeer
 import com.offlineconnect.data.local.entity.ContactEntity
 import com.offlineconnect.data.local.entity.PeerConnectionState
 import com.offlineconnect.data.local.entity.VerificationStatus
+import com.offlineconnect.data.remote.RemoteUserDto
 
 @Composable
 fun ContactsScreen(
     contacts: List<ContactEntity>,
+    remoteSearchResults: List<RemoteUserDto>,
     myQrPayload: String?,
+    onSearchOnlineUsers: (String) -> Unit,
     onLoadQr: () -> Unit,
     onAddManualContact: (String, String, String?) -> Unit,
     onVerifyQrPayload: (String) -> Unit,
     onStartChat: (ContactEntity) -> Unit,
+    onStartRemoteChat: (RemoteUserDto) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -94,14 +98,45 @@ fun ContactsScreen(
 
         OutlinedTextField(
             value = search,
-            onValueChange = { search = it },
-            placeholder = { Text("Search by @username or User ID") },
+            onValueChange = {
+                search = it
+                onSearchOnlineUsers(it)
+            },
+            placeholder = { Text("Search existing users by @username or User ID") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (remoteSearchResults.isNotEmpty()) {
+                item {
+                    Text(
+                        "Online Directory Results",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                items(remoteSearchResults, key = { "remote_${it.id}" }) { remote ->
+                    Card(modifier = Modifier.fillMaxWidth().clickable { onStartRemoteChat(remote) }) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(remote.displayName, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = remote.username?.let { "@$it • ${remote.id}" } ?: remote.id,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Button(onClick = { onStartRemoteChat(remote) }) { Text("Message") }
+                        }
+                    }
+                }
+            }
+
             items(filtered, key = { it.contactUserId }) { contact ->
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable { onStartChat(contact) },

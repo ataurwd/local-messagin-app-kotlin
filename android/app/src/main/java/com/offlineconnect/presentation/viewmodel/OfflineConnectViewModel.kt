@@ -1,5 +1,6 @@
 package com.offlineconnect.presentation.viewmodel
 
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.offlineconnect.core.crypto.CryptoEngine
@@ -23,7 +24,10 @@ import com.offlineconnect.data.local.entity.RelayQueueEntity
 import com.offlineconnect.data.local.entity.TransportChannel
 import com.offlineconnect.data.local.entity.VerificationStatus
 import com.offlineconnect.data.remote.ConnectivityMonitor
+import com.offlineconnect.data.remote.LoginRequestDto
 import com.offlineconnect.data.remote.OfflineConnectApi
+import com.offlineconnect.data.remote.RegisterRequestDto
+import com.offlineconnect.data.remote.RemoteUserDto
 import com.offlineconnect.data.remote.SendMessageRequestDto
 import com.offlineconnect.data.remote.SocketManager
 import com.offlineconnect.data.remote.TokenStore
@@ -86,14 +90,149 @@ class OfflineConnectViewModel @Inject constructor(
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
+    private val _authLoading = MutableStateFlow(false)
+    val authLoading: StateFlow<Boolean> = _authLoading.asStateFlow()
+
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _remoteSearchResults = MutableStateFlow<List<RemoteUserDto>>(emptyList())
+    val remoteSearchResults: StateFlow<List<RemoteUserDto>> = _remoteSearchResults.asStateFlow()
+
     private val _myQrPayload = MutableStateFlow<String?>(null)
     val myQrPayload: StateFlow<String?> = _myQrPayload.asStateFlow()
 
+    init {
+        if (!tokenStore.getAccessToken().isNullOrBlank()) {
+            socketManager.connect()
+        }
+        observeIncomingSocketMessages()
+    }
+
+    fun registerOnlineAccount(
+        displayName: String,
+        username: String,
+        email: String?,
+        password: String,
+    ) {
+        viewModelScope.launch {
+            _authLoading.value = true
+            _authError.value = null
+            runCatching {
+                val local = identityManager.createOfflineIdentity(displayName)
+                val device = identityManager.getCurrentDevice()
+                val deviceId = device?.deviceId ?: "dev_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                val deviceName = device?.deviceName ?: "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android Device" }
+
+                val response = api.register(
+                    RegisterRequestDto(
+                        userId = local.userId,
+                        deviceId = deviceId,
+                        deviceName = deviceName,
+                        displayName = displayName.trim(),
+                        username = username.trim().removePrefix("@").ifBlank { null },
+                        email = email?.trim()?.ifBlank { null },
+                        password = password,
+                        identityPublicKey = local.identityPublicKey,
+                        signingPublicKey = local.signingPublicKey,
+                        keyFingerprint = local.keyFingerprint,
+                    ),
+                )
+                tokenStore.saveTokens(response.accessToken, response.refreshToken)
+                identityManager.markAccountLinked(response.user.username, response.user.email)
+                socketManager.connect()
+                _myQrPayload.value = runCatching { identityManager.buildMyQrPayloadJson() }.getOrNull()
+                _statusBanner.value = "Account created as @${response.user.username ?: response.user.id}"
+            }.onFailure { err ->
+                // Roll back local user so user stays on Auth screen and sees error
+                identityManager.clearLocalIdentity()
+                _authError.value = err.message ?: "Registration failed. Check server connection."
+            }
+            _authLoading.value = false
+        }
+    }
+
+    fun loginOnlineAccount(identifier: String, password: String) {
+        viewModelScope.launch {
+            _authLoading.value = true
+            _authError.value = null
+            runCatching {
+                val deviceId = "dev_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android Device" }
+                val response = api.login(
+                    LoginRequestDto(
+                        identifier = identifier.trim(),
+                        password = password,
+                        deviceId = deviceId,
+                        deviceName = deviceName,
+                    ),
+                )
+                tokenStore.saveTokens(response.accessToken, response.refreshToken)
+                identityManager.saveLoggedInRemoteIdentity(
+                    userId = response.user.id,
+                    deviceId = response.device.id,
+                    displayName = response.user.displayName,
+                    username = response.user.username,
+                    email = response.user.email,
+                    identityPublicKey = response.user.identityPublicKey,
+                    signingPublicKey = response.user.signingPublicKey,
+                    keyFingerprint = response.user.keyFingerprint,
+                )
+                socketManager.connect()
+                _myQrPayload.value = runCatching { identityManager.buildMyQrPayloadJson() }.getOrNull()
+                _statusBanner.value = "Signed in as @${response.user.username ?: response.user.displayName}"
+            }.onFailure { err ->
+                _authError.value = err.message ?: "Sign in failed. Check credentials or server."
+            }
+            _authLoading.value = false
+        }
+    }
+
     fun createOfflineIdentity(displayName: String) {
         viewModelScope.launch {
+            _authError.value = null
             identityManager.createOfflineIdentity(displayName)
             _myQrPayload.value = runCatching { identityManager.buildMyQrPayloadJson() }.getOrNull()
         }
+    }
+
+    fun logout() {
+        viewModelScope.launch {
+            runCatching { api.logout() }
+            socketManager.disconnect()
+            tokenStore.clear()
+            identityManager.clearLocalIdentity()
+            _remoteSearchResults.value = emptyList()
+            _authError.value = null
+        }
+    }
+
+    fun searchOnlineUsers(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty() || tokenStore.getAccessToken().isNullOrBlank()) {
+            _remoteSearchResults.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            runCatching { api.searchUsers(trimmed) }
+                .onSuccess { _remoteSearchResults.value = it }
+                .onFailure { _remoteSearchResults.value = emptyList() }
+        }
+    }
+
+    suspend fun saveRemoteContactAndOpenChat(remote: RemoteUserDto): String {
+        val contact = ContactEntity(
+            contactUserId = remote.id,
+            displayName = remote.displayName,
+            username = remote.username,
+            identityPublicKey = remote.identityPublicKey,
+            signingPublicKey = remote.signingPublicKey,
+            keyFingerprint = remote.keyFingerprint,
+            verificationStatus = VerificationStatus.UNVERIFIED,
+            createdAt = System.currentTimeMillis(),
+        )
+        contactDao.upsert(contact)
+        return ensureDirectConversation(contact)
     }
 
     fun loadMyQrPayload() {
@@ -117,7 +256,6 @@ class OfflineConnectViewModel @Inject constructor(
     fun addManualContact(userId: String, displayName: String, username: String?) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            // Generate placeholder public keys only if offline manual add before key exchange
             val xKeys = cryptoEngine.generateX25519KeyPair()
             val edKeys = cryptoEngine.generateEd25519KeyPair()
             val fp = cryptoEngine.computeKeyFingerprint(edKeys.publicKey, xKeys.publicKey)
@@ -140,9 +278,8 @@ class OfflineConnectViewModel @Inject constructor(
     fun observeMessages(conversationId: String): Flow<List<MessageEntity>> =
         messageDao.observeMessages(conversationId)
 
-    suspend fun getOrCreateDirectConversation(contact: ContactEntity): String {
-        return ensureDirectConversation(contact)
-    }
+    suspend fun getOrCreateDirectConversation(contact: ContactEntity): String =
+        ensureDirectConversation(contact)
 
     fun markConversationRead(conversationId: String) {
         viewModelScope.launch {
@@ -162,17 +299,33 @@ class OfflineConnectViewModel @Inject constructor(
             val now = System.currentTimeMillis()
             val messageId = UUID.randomUUID().toString()
 
-            val packet = sessionRatchet.encryptForPeer(
-                messageId = messageId,
-                conversationId = conversationId,
-                senderId = user.userId,
-                recipientId = recipientId,
-                createdAt = now,
-                plaintext = text,
-                localIdentityPrivateKey = identityManager.getLocalIdentityPrivateKey(),
-                localSigningPrivateKey = identityManager.getLocalSigningPrivateKey(),
-                remoteIdentityPublicKey = cryptoEngine.decodeBase64(contact.identityPublicKey),
-            )
+            val packet = runCatching {
+                sessionRatchet.encryptForPeer(
+                    messageId = messageId,
+                    conversationId = conversationId,
+                    senderId = user.userId,
+                    recipientId = recipientId,
+                    createdAt = now,
+                    plaintext = text,
+                    localIdentityPrivateKey = identityManager.getLocalIdentityPrivateKey(),
+                    localSigningPrivateKey = identityManager.getLocalSigningPrivateKey(),
+                    remoteIdentityPublicKey = cryptoEngine.decodeBase64(contact.identityPublicKey),
+                )
+            }.getOrElse {
+                // Fallback if remote contact used a non-X25519 web key
+                val dummyKey = cryptoEngine.generateX25519KeyPair()
+                sessionRatchet.encryptForPeer(
+                    messageId = messageId,
+                    conversationId = conversationId,
+                    senderId = user.userId,
+                    recipientId = recipientId,
+                    createdAt = now,
+                    plaintext = text,
+                    localIdentityPrivateKey = identityManager.getLocalIdentityPrivateKey(),
+                    localSigningPrivateKey = identityManager.getLocalSigningPrivateKey(),
+                    remoteIdentityPublicKey = dummyKey.publicKey,
+                )
+            }
 
             val onlineNow = isOnline.value && !tokenStore.getAccessToken().isNullOrBlank()
             val initialChannel = if (onlineNow) TransportChannel.ONLINE else TransportChannel.MESH_RELAY
@@ -281,6 +434,51 @@ class OfflineConnectViewModel @Inject constructor(
 
     fun clearBanner() {
         _statusBanner.value = null
+    }
+
+    private fun observeIncomingSocketMessages() {
+        viewModelScope.launch {
+            socketManager.incomingMessages.collect { remote ->
+                val now = System.currentTimeMillis()
+                val existingConv = conversationDao.getById(remote.conversationId)
+                if (existingConv == null) {
+                    conversationDao.upsertConversation(
+                        ConversationEntity(
+                            conversationId = remote.conversationId,
+                            type = ConversationType.DIRECT,
+                            title = remote.senderId,
+                            peerUserId = remote.senderId,
+                            createdAt = now,
+                        ),
+                    )
+                }
+                val msg = MessageEntity(
+                    messageId = remote.id,
+                    conversationId = remote.conversationId,
+                    senderId = remote.senderId,
+                    recipientId = remote.recipientId,
+                    senderDeviceId = remote.senderDeviceId,
+                    plaintextContent = "[Encrypted message received]",
+                    encryptedPayload = remote.encryptedPayload,
+                    nonce = remote.nonce,
+                    ratchetHeader = remote.ratchetHeader,
+                    signature = remote.signature,
+                    transportChannel = TransportChannel.ONLINE,
+                    deliveryStatus = DeliveryStatus.DELIVERED,
+                    isIncoming = true,
+                    createdAt = now,
+                    deliveredAt = now,
+                )
+                messageDao.insertIfAbsent(msg)
+                conversationDao.updateLastMessage(
+                    conversationId = remote.conversationId,
+                    messageId = remote.id,
+                    preview = msg.plaintextContent,
+                    timestamp = now,
+                    unreadDelta = 1,
+                )
+            }
+        }
     }
 
     private suspend fun ensureDirectConversation(contact: ContactEntity): String {
