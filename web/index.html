@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content =
+        localStorage.getItem('color-scheme') ?? 'light dark';
+    } catch (_) {}
+  </script>
+  <title>Offline Connect — Hybrid Online + Offline Mesh Messaging</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Left Navigation Rail -->
+    <aside class="nav-rail" aria-label="Primary navigation">
+      <div class="brand" title="Offline Connect">
+        <span class="brand-mark" aria-hidden="true">OC</span>
+      </div>
+      <nav class="nav-items">
+        <button class="nav-btn active" data-view="chats" aria-label="Chats">
+          <span class="nav-icon" aria-hidden="true">💬</span>
+          <span class="nav-label">Chats</span>
+        </button>
+        <button class="nav-btn" data-view="contacts" aria-label="Contacts">
+          <span class="nav-icon" aria-hidden="true">👥</span>
+          <span class="nav-label">Contacts</span>
+        </button>
+        <button class="nav-btn" data-view="nearby" aria-label="Nearby Devices">
+          <span class="nav-icon" aria-hidden="true">📡</span>
+          <span class="nav-label">Nearby</span>
+        </button>
+        <button class="nav-btn" data-view="network" aria-label="Network Diagnostics">
+          <span class="nav-icon" aria-hidden="true">🕸️</span>
+          <span class="nav-label">Network</span>
+        </button>
+        <button class="nav-btn" data-view="settings" aria-label="Settings">
+          <span class="nav-icon" aria-hidden="true">⚙️</span>
+          <span class="nav-label">Settings</span>
+        </button>
+      </nav>
+      <div class="nav-footer">
+        <button id="connectivity-toggle" class="mode-pill online" title="Toggle Simulated Offline Mode">
+          <span class="dot"></span>
+          <span id="mode-pill-text">Online</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <!-- CHATS + CONVERSATION VIEW -->
+      <section id="view-chats" class="view active chats-layout">
+        <div class="sidebar-panel">
+          <header class="panel-header">
+            <div>
+              <h1>Chats</h1>
+              <p class="subtitle" id="chats-subtitle">Hybrid E2EE Messaging</p>
+            </div>
+            <button id="btn-new-chat" class="btn-primary small">+ New</button>
+          </header>
+
+          <div id="pending-banner" class="pending-banner hidden">
+            <span id="pending-banner-text">0 queued for offline relay</span>
+            <button id="btn-trigger-relay" class="btn-ghost small">Relay Now</button>
+          </div>
+
+          <div class="search-box">
+            <input id="chat-search" type="search" placeholder="Search conversations..." autocomplete="off">
+          </div>
+
+          <div id="conversation-list" class="list-scroll" role="list"></div>
+        </div>
+
+        <div class="conversation-panel">
+          <header class="conv-header">
+            <div class="conv-peer">
+              <div id="conv-avatar" class="avatar">A</div>
+              <div>
+                <h2 id="conv-title">Select a conversation</h2>
+                <p id="conv-meta" class="subtitle">End-to-End Encrypted (X25519 + AES-256-GCM)</p>
+              </div>
+            </div>
+            <div class="conv-actions">
+              <button id="btn-verify-e2ee" class="btn-outline small">🔒 Verify E2EE</button>
+            </div>
+          </header>
+
+          <div id="message-feed" class="message-feed" aria-live="polite"></div>
+
+          <form id="message-form" class="composer">
+            <input
+              id="message-input"
+              type="text"
+              placeholder="Write an end-to-end encrypted message..."
+              autocomplete="off"
+              required
+            >
+            <button type="submit" class="btn-primary">Send</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- CONTACTS VIEW -->
+      <section id="view-contacts" class="view single-panel">
+        <header class="panel-header">
+          <div>
+            <h1>Contacts</h1>
+            <p class="subtitle">Verified cryptographic identities & QR pairing</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-show-my-qr" class="btn-outline">My Identity QR</button>
+            <button id="btn-add-contact" class="btn-primary">+ Add Contact</button>
+          </div>
+        </header>
+        <div class="search-box">
+          <input id="contact-search" type="search" placeholder="Search by @username or usr_..." autocomplete="off">
+        </div>
+        <div id="contacts-list" class="card-grid"></div>
+      </section>
+
+      <!-- NEARBY DEVICES & MESH SIMULATOR VIEW -->
+      <section id="view-nearby" class="view single-panel">
+        <header class="panel-header">
+          <div>
+            <h1>Nearby Devices</h1>
+            <p class="subtitle">Google Nearby Connections • Wi-Fi Direct • Bluetooth BLE</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-scan-nearby" class="btn-primary">Start Scan</button>
+          </div>
+        </header>
+        <div id="nearby-list" class="card-grid"></div>
+        <div class="card mesh-sim-card">
+          <h3>Multi-Hop Spray-and-Wait Mesh Simulator</h3>
+          <p class="subtitle">
+            Switch to <strong>Offline</strong> mode in the bottom-left pill, send a message, and run a live 3-hop
+            Store-and-Forward relay (`You → Relay B → Relay C → Recipient`) with Ed25519 signature verification and ACK propagation.
+          </p>
+          <div class="sim-controls">
+            <button id="btn-sim-multihop" class="btn-primary">Simulate Multi-Hop Relay</button>
+          </div>
+          <div id="sim-hops" class="hop-track"></div>
+        </div>
+      </section>
+
+      <!-- NETWORK DIAGNOSTICS VIEW -->
+      <section id="view-network" class="view single-panel">
+        <header class="panel-header">
+          <div>
+            <h1>Network & Mesh Diagnostics</h1>
+            <p class="subtitle">Real-time transport health, relay queue & forwarding feed</p>
+          </div>
+          <button id="btn-check-backend" class="btn-outline">Ping Backend</button>
+        </header>
+        <div class="metrics-grid">
+          <div class="card metric-card">
+            <span class="metric-label">Communication Mode</span>
+            <strong id="net-mode" class="metric-value accent">Online Messaging</strong>
+          </div>
+          <div class="card metric-card">
+            <span class="metric-label">Backend API Status</span>
+            <strong id="net-backend" class="metric-value">Checking...</strong>
+          </div>
+          <div class="card metric-card">
+            <span class="metric-label">Connected Nearby Peers</span>
+            <strong id="net-peers" class="metric-value">0 / 3</strong>
+          </div>
+          <div class="card metric-card">
+            <span class="metric-label">Pending Relay Envelopes</span>
+            <strong id="net-relay-count" class="metric-value">0</strong>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Forwarding & Sync Activity</h3>
+          <ul id="activity-log" class="activity-list"></ul>
+        </div>
+      </section>
+
+      <!-- SETTINGS VIEW -->
+      <section id="view-settings" class="view single-panel">
+        <header class="panel-header">
+          <div>
+            <h1>Settings</h1>
+            <p class="subtitle">Hybrid identity, E2EE keys, relay participation & appearance</p>
+          </div>
+        </header>
+
+        <div class="settings-stack">
+          <div class="card">
+            <h3>Hybrid Identity</h3>
+            <dl class="kv-list">
+              <div><dt>Display Name</dt><dd id="set-display-name">—</dd></div>
+              <div><dt>Permanent User ID</dt><dd id="set-user-id" class="mono">—</dd></div>
+              <div><dt>Device ID</dt><dd id="set-device-id" class="mono">—</dd></div>
+              <div><dt>Account Status</dt><dd id="set-reg-status">LOCAL_ONLY</dd></div>
+              <div><dt>Key Fingerprint</dt><dd id="set-fingerprint" class="mono small-text">—</dd></div>
+            </dl>
+          </div>
+
+          <div class="card row-between">
+            <div>
+              <h3>Mesh Relay Mode (Opt-In)</h3>
+              <p class="subtitle">Store and forward signed encrypted envelopes for nearby devices. Cannot decrypt payloads. Pauses below 20% battery.</p>
+            </div>
+            <label class="switch">
+              <input id="toggle-relay-mode" type="checkbox" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="card">
+            <h3>Appearance</h3>
+            <div class="segmented" role="radiogroup" aria-label="Color scheme">
+              <button class="seg-btn" data-theme="system">System</button>
+              <button class="seg-btn" data-theme="light">Light</button>
+              <button class="seg-btn" data-theme="dark">Dark</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Link Online Account (Preserves Permanent User ID)</h3>
+            <form id="link-account-form" class="inline-form">
+              <input id="link-username" type="text" placeholder="@username" required>
+              <input id="link-email" type="email" placeholder="email@example.com">
+              <input id="link-password" type="password" placeholder="Password (min 8 chars)" minlength="8" required>
+              <button type="submit" class="btn-primary">Link Identity</button>
+            </form>
+            <p id="link-status" class="subtitle"></p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Native <dialog> for E2EE / QR Verification -->
+  <dialog id="info-dialog" class="modal-dialog">
+    <form method="dialog">
+      <header class="dialog-header">
+        <h3 id="dialog-title">Details</h3>
+        <button class="btn-ghost" value="close" aria-label="Close">✕</button>
+      </header>
+      <div id="dialog-body" class="dialog-body"></div>
+      <footer class="dialog-footer">
+        <button class="btn-primary" value="close">Done</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
