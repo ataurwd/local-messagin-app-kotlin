@@ -4,9 +4,9 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import dagger.hilt.android.qualifiers.ApplicationContext
+import org.bouncycastle.util.encoders.Base64
 import java.security.KeyStore
 import java.security.SecureRandom
-import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -48,11 +48,11 @@ class AndroidKeystoreManager @Inject constructor(
         val combined = ByteArray(iv.size + ciphertext.size)
         System.arraycopy(iv, 0, combined, 0, iv.size)
         System.arraycopy(ciphertext, 0, combined, iv.size, ciphertext.size)
-        return Base64.getEncoder().encodeToString(combined)
+        return Base64.toBase64String(combined)
     }
 
     override fun decryptSecret(alias: String, wrappedPayload: String): ByteArray {
-        val combined = Base64.getDecoder().decode(wrappedPayload)
+        val combined = Base64.decode(wrappedPayload)
         require(combined.size > GCM_IV_LENGTH) { "Invalid wrapped secret payload" }
         val iv = combined.copyOfRange(0, GCM_IV_LENGTH)
         val ciphertext = combined.copyOfRange(GCM_IV_LENGTH, combined.size)
@@ -116,11 +116,11 @@ class InMemorySecretStorageCipher : SecretStorageCipher {
             GCMParameterSpec(128, iv),
         )
         val ciphertext = cipher.doFinal(plaintext)
-        return Base64.getEncoder().encodeToString(iv + ciphertext)
+        return Base64.toBase64String(iv + ciphertext)
     }
 
     override fun decryptSecret(alias: String, wrappedPayload: String): ByteArray {
-        val combined = Base64.getDecoder().decode(wrappedPayload)
+        val combined = Base64.decode(wrappedPayload)
         val iv = combined.copyOfRange(0, 12)
         val ciphertext = combined.copyOfRange(12, combined.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

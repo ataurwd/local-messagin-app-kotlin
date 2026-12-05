@@ -37,7 +37,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.Instant
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import javax.inject.Inject
 
@@ -220,7 +223,7 @@ class OfflineConnectViewModel @Inject constructor(
                             nonce = packet.nonce,
                             ratchetHeader = packet.ratchetHeaderJson,
                             signature = packet.signature,
-                            clientCreatedAt = Instant.ofEpochMilli(now).toString(),
+                            clientCreatedAt = formatIsoUtc(now),
                         ),
                     )
                 }.onSuccess {
@@ -320,5 +323,11 @@ class OfflineConnectViewModel @Inject constructor(
                 createdAt = now,
             ),
         )
+    }
+
+    private fun formatIsoUtc(epochMs: Long): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        fmt.timeZone = TimeZone.getTimeZone("UTC")
+        return fmt.format(Date(epochMs))
     }
 }

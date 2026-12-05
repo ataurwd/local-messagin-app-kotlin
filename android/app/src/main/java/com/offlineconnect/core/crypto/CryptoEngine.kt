@@ -9,9 +9,9 @@ import org.bouncycastle.crypto.params.HKDFParameters
 import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 import org.bouncycastle.crypto.params.X25519PublicKeyParameters
 import org.bouncycastle.crypto.signers.Ed25519Signer
+import org.bouncycastle.util.encoders.Base64
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
@@ -23,8 +23,8 @@ data class KeyPairBytes(
     val publicKey: ByteArray,
     val privateKey: ByteArray,
 ) {
-    val publicKeyBase64: String get() = Base64.getEncoder().encodeToString(publicKey)
-    val privateKeyBase64: String get() = Base64.getEncoder().encodeToString(privateKey)
+    val publicKeyBase64: String get() = Base64.toBase64String(publicKey)
+    val privateKeyBase64: String get() = Base64.toBase64String(privateKey)
 }
 
 data class AesGcmResult(
@@ -76,19 +76,19 @@ class CryptoEngine @Inject constructor() {
 
     fun computeSha256Base64(data: ByteArray): String {
         val hash = MessageDigest.getInstance("SHA-256").digest(data)
-        return Base64.getEncoder().encodeToString(hash)
+        return Base64.toBase64String(hash)
     }
 
     fun signEd25519(privateKeyBytes: ByteArray, message: ByteArray): String {
         val signer = Ed25519Signer()
         signer.init(true, Ed25519PrivateKeyParameters(privateKeyBytes, 0))
         signer.update(message, 0, message.size)
-        return Base64.getEncoder().encodeToString(signer.generateSignature())
+        return Base64.toBase64String(signer.generateSignature())
     }
 
     fun verifyEd25519(publicKeyBytes: ByteArray, message: ByteArray, signatureBase64: String): Boolean {
         return try {
-            val signatureBytes = Base64.getDecoder().decode(signatureBase64)
+            val signatureBytes = Base64.decode(signatureBase64)
             val verifier = Ed25519Signer()
             verifier.init(false, Ed25519PublicKeyParameters(publicKeyBytes, 0))
             verifier.update(message, 0, message.size)
@@ -128,8 +128,8 @@ class CryptoEngine @Inject constructor() {
         cipher.updateAAD(aad)
         val ciphertext = cipher.doFinal(plaintext)
         return AesGcmResult(
-            ciphertextBase64 = Base64.getEncoder().encodeToString(ciphertext),
-            nonceBase64 = Base64.getEncoder().encodeToString(nonce),
+            ciphertextBase64 = Base64.toBase64String(ciphertext),
+            nonceBase64 = Base64.toBase64String(nonce),
         )
     }
 
@@ -140,8 +140,8 @@ class CryptoEngine @Inject constructor() {
         aad: ByteArray,
     ): ByteArray {
         require(key.size == 32) { "AES-256 requires a 32-byte key" }
-        val ciphertext = Base64.getDecoder().decode(ciphertextBase64)
-        val nonce = Base64.getDecoder().decode(nonceBase64)
+        val ciphertext = Base64.decode(ciphertextBase64)
+        val nonce = Base64.decode(nonceBase64)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
         cipher.updateAAD(aad)
@@ -157,8 +157,8 @@ class CryptoEngine @Inject constructor() {
         createdAt: Long,
     ): ByteArray = "$messageId|$senderId|$recipientId|$conversationId|$sequenceNumber|$createdAt".toByteArray(Charsets.UTF_8)
 
-    fun decodeBase64(value: String): ByteArray = Base64.getDecoder().decode(value)
-    fun encodeBase64(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
+    fun decodeBase64(value: String): ByteArray = Base64.decode(value)
+    fun encodeBase64(bytes: ByteArray): String = Base64.toBase64String(bytes)
 
     companion object {
         private const val GCM_NONCE_BYTES = 12

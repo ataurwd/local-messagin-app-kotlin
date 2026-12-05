@@ -20,7 +20,10 @@ import com.offlineconnect.data.remote.TokenStore
 import com.offlineconnect.data.remote.UpdateReceiptRequestDto
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import java.time.Instant
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 @HiltWorker
@@ -57,7 +60,7 @@ class MessageSyncWorker @AssistedInject constructor(
                         nonce = msg.nonce,
                         ratchetHeader = msg.ratchetHeader,
                         signature = msg.signature,
-                        clientCreatedAt = Instant.ofEpochMilli(msg.createdAt).toString(),
+                        clientCreatedAt = formatIsoUtc(msg.createdAt),
                     ),
                 )
             }.onSuccess {
@@ -115,6 +118,12 @@ class MessageSyncWorker @AssistedInject constructor(
     companion object {
         const val WORK_NAME = "offline_connect_message_sync"
         private const val SYNC_KEY_MESSAGES = "messages_delta_cursor"
+
+        private fun formatIsoUtc(epochMs: Long): String {
+            val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+            fmt.timeZone = TimeZone.getTimeZone("UTC")
+            return fmt.format(Date(epochMs))
+        }
 
         fun schedulePeriodic(context: Context) {
             val constraints = Constraints.Builder()
