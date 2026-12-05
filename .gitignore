@@ -1,0 +1,44 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+firebase-service-account.json
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+
+# Node.js / NestJS / Prisma
+node_modules/
+backend/dist/
+backend/coverage/
+backend/.nyc_output/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Android / Gradle / Kotlin
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+android/.navigation/
+android/.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.log
