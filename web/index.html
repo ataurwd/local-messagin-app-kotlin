@@ -12,10 +12,67 @@
   </script>
   <title>Offline Connect — Hybrid Online + Offline Mesh Messaging</title>
   <link rel="stylesheet" href="/styles.css">
+  <script src="http://localhost:3000/socket.io/socket.io.js" defer></script>
 </head>
 <body>
-  <div id="app" class="app-shell">
-    <!-- Left Navigation Rail -->
+  <!-- AUTH / ACCOUNT GATE -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-header">
+        <span class="brand-mark large" aria-hidden="true">OC</span>
+        <h1>Offline Connect</h1>
+        <p class="subtitle">Create an account or sign in to message existing users in real time — or continue offline.</p>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button id="tab-signup" class="auth-tab active" role="tab" aria-selected="true">Create Account</button>
+        <button id="tab-login" class="auth-tab" role="tab" aria-selected="false">Sign In</button>
+      </div>
+
+      <!-- Sign Up Form -->
+      <form id="signup-form" class="auth-form">
+        <label>
+          <span>Display Name</span>
+          <input id="su-name" type="text" placeholder="e.g. Ataur Rahman" required>
+        </label>
+        <label>
+          <span>Username</span>
+          <input id="su-username" type="text" placeholder="e.g. ataur (letters, numbers, _)" required pattern="@?[a-zA-Z0-9_]{3,32}">
+        </label>
+        <label>
+          <span>Email (optional)</span>
+          <input id="su-email" type="email" placeholder="ataur@example.com">
+        </label>
+        <label>
+          <span>Password (min 8 chars)</span>
+          <input id="su-password" type="password" placeholder="••••••••" minlength="8" required>
+        </label>
+        <button type="submit" class="btn-primary full">Create Account & Generate Keys</button>
+      </form>
+
+      <!-- Sign In Form -->
+      <form id="login-form" class="auth-form hidden">
+        <label>
+          <span>Username or Email</span>
+          <input id="li-identifier" type="text" placeholder="@ataur or email@example.com" required>
+        </label>
+        <label>
+          <span>Password</span>
+          <input id="li-password" type="password" placeholder="••••••••" required>
+        </label>
+        <button type="submit" class="btn-primary full">Sign In</button>
+      </form>
+
+      <p id="auth-error" class="auth-error hidden"></p>
+
+      <div class="auth-divider"><span>or</span></div>
+      <button id="btn-continue-offline" class="btn-outline full">Continue Offline Only (Local Identity)</button>
+      <p class="subtitle tiny-note">Tip: Open a second browser tab to create/sign in as a second user and test live real-time messaging!</p>
+    </div>
+  </div>
+
+  <!-- MAIN APPLICATION SHELL -->
+  <div id="app" class="app-shell hidden">
     <aside class="nav-rail" aria-label="Primary navigation">
       <div class="brand" title="Offline Connect">
         <span class="brand-mark" aria-hidden="true">OC</span>
@@ -25,9 +82,9 @@
           <span class="nav-icon" aria-hidden="true">💬</span>
           <span class="nav-label">Chats</span>
         </button>
-        <button class="nav-btn" data-view="contacts" aria-label="Contacts">
+        <button class="nav-btn" data-view="contacts" aria-label="Find Users">
           <span class="nav-icon" aria-hidden="true">👥</span>
-          <span class="nav-label">Contacts</span>
+          <span class="nav-label">Users</span>
         </button>
         <button class="nav-btn" data-view="nearby" aria-label="Nearby Devices">
           <span class="nav-icon" aria-hidden="true">📡</span>
@@ -50,7 +107,6 @@
       </div>
     </aside>
 
-    <!-- Main Workspace -->
     <main class="main-area">
       <!-- CHATS + CONVERSATION VIEW -->
       <section id="view-chats" class="view active chats-layout">
@@ -58,9 +114,9 @@
           <header class="panel-header">
             <div>
               <h1>Chats</h1>
-              <p class="subtitle" id="chats-subtitle">Hybrid E2EE Messaging</p>
+              <p class="subtitle" id="current-user-badge">Signed in</p>
             </div>
-            <button id="btn-new-chat" class="btn-primary small">+ New</button>
+            <button id="btn-new-chat" class="btn-primary small">+ Find User</button>
           </header>
 
           <div id="pending-banner" class="pending-banner hidden">
@@ -69,7 +125,7 @@
           </div>
 
           <div class="search-box">
-            <input id="chat-search" type="search" placeholder="Search conversations..." autocomplete="off">
+            <input id="chat-search" type="search" placeholder="Filter conversations..." autocomplete="off">
           </div>
 
           <div id="conversation-list" class="list-scroll" role="list"></div>
@@ -78,10 +134,10 @@
         <div class="conversation-panel">
           <header class="conv-header">
             <div class="conv-peer">
-              <div id="conv-avatar" class="avatar">A</div>
+              <div id="conv-avatar" class="avatar">?</div>
               <div>
-                <h2 id="conv-title">Select a conversation</h2>
-                <p id="conv-meta" class="subtitle">End-to-End Encrypted (X25519 + AES-256-GCM)</p>
+                <h2 id="conv-title">Select or search a user to start chatting</h2>
+                <p id="conv-meta" class="subtitle">End-to-End Encrypted (AES-256-GCM)</p>
               </div>
             </div>
             <div class="conv-actions">
@@ -104,21 +160,22 @@
         </div>
       </section>
 
-      <!-- CONTACTS VIEW -->
+      <!-- USERS / CONTACTS DISCOVERY VIEW -->
       <section id="view-contacts" class="view single-panel">
         <header class="panel-header">
           <div>
-            <h1>Contacts</h1>
-            <p class="subtitle">Verified cryptographic identities & QR pairing</p>
+            <h1>Find Existing Users</h1>
+            <p class="subtitle">Search registered accounts by @username, display name, or permanent usr_... ID</p>
           </div>
           <div class="header-actions">
             <button id="btn-show-my-qr" class="btn-outline">My Identity QR</button>
-            <button id="btn-add-contact" class="btn-primary">+ Add Contact</button>
           </div>
         </header>
-        <div class="search-box">
-          <input id="contact-search" type="search" placeholder="Search by @username or usr_..." autocomplete="off">
-        </div>
+        <form id="user-search-form" class="search-row">
+          <input id="contact-search" type="search" placeholder="Type username (e.g. alice, ataur) or usr_..." autocomplete="off">
+          <button type="submit" class="btn-primary">Search Users</button>
+        </form>
+        <p id="search-status" class="subtitle"></p>
         <div id="contacts-list" class="card-grid"></div>
       </section>
 
@@ -137,8 +194,8 @@
         <div class="card mesh-sim-card">
           <h3>Multi-Hop Spray-and-Wait Mesh Simulator</h3>
           <p class="subtitle">
-            Switch to <strong>Offline</strong> mode in the bottom-left pill, send a message, and run a live 3-hop
-            Store-and-Forward relay (`You → Relay B → Relay C → Recipient`) with Ed25519 signature verification and ACK propagation.
+            Toggle <strong>Offline</strong> in the bottom-left pill, send a message, and run a 3-hop Store-and-Forward relay.
+            When you switch back to <strong>Online</strong>, queued messages automatically sync to PostgreSQL!
           </p>
           <div class="sim-controls">
             <button id="btn-sim-multihop" class="btn-primary">Simulate Multi-Hop Relay</button>
@@ -152,7 +209,7 @@
         <header class="panel-header">
           <div>
             <h1>Network & Mesh Diagnostics</h1>
-            <p class="subtitle">Real-time transport health, relay queue & forwarding feed</p>
+            <p class="subtitle">Real-time backend, Socket.IO, relay queue & forwarding feed</p>
           </div>
           <button id="btn-check-backend" class="btn-outline">Ping Backend</button>
         </header>
@@ -162,12 +219,12 @@
             <strong id="net-mode" class="metric-value accent">Online Messaging</strong>
           </div>
           <div class="card metric-card">
-            <span class="metric-label">Backend API Status</span>
+            <span class="metric-label">Backend & Database</span>
             <strong id="net-backend" class="metric-value">Checking...</strong>
           </div>
           <div class="card metric-card">
-            <span class="metric-label">Connected Nearby Peers</span>
-            <strong id="net-peers" class="metric-value">0 / 3</strong>
+            <span class="metric-label">Socket.IO Real-Time</span>
+            <strong id="net-socket" class="metric-value">Disconnected</strong>
           </div>
           <div class="card metric-card">
             <span class="metric-label">Pending Relay Envelopes</span>
@@ -176,7 +233,7 @@
         </div>
 
         <div class="card">
-          <h3>Forwarding & Sync Activity</h3>
+          <h3>Activity Log</h3>
           <ul id="activity-log" class="activity-list"></ul>
         </div>
       </section>
@@ -188,6 +245,7 @@
             <h1>Settings</h1>
             <p class="subtitle">Hybrid identity, E2EE keys, relay participation & appearance</p>
           </div>
+          <button id="btn-logout" class="btn-outline">Switch Account / Logout</button>
         </header>
 
         <div class="settings-stack">
@@ -195,6 +253,7 @@
             <h3>Hybrid Identity</h3>
             <dl class="kv-list">
               <div><dt>Display Name</dt><dd id="set-display-name">—</dd></div>
+              <div><dt>Username</dt><dd id="set-username">—</dd></div>
               <div><dt>Permanent User ID</dt><dd id="set-user-id" class="mono">—</dd></div>
               <div><dt>Device ID</dt><dd id="set-device-id" class="mono">—</dd></div>
               <div><dt>Account Status</dt><dd id="set-reg-status">LOCAL_ONLY</dd></div>
@@ -205,7 +264,7 @@
           <div class="card row-between">
             <div>
               <h3>Mesh Relay Mode (Opt-In)</h3>
-              <p class="subtitle">Store and forward signed encrypted envelopes for nearby devices. Cannot decrypt payloads. Pauses below 20% battery.</p>
+              <p class="subtitle">Store and forward signed encrypted envelopes for nearby devices. Cannot decrypt payloads.</p>
             </div>
             <label class="switch">
               <input id="toggle-relay-mode" type="checkbox" checked>
@@ -221,23 +280,11 @@
               <button class="seg-btn" data-theme="dark">Dark</button>
             </div>
           </div>
-
-          <div class="card">
-            <h3>Link Online Account (Preserves Permanent User ID)</h3>
-            <form id="link-account-form" class="inline-form">
-              <input id="link-username" type="text" placeholder="@username" required>
-              <input id="link-email" type="email" placeholder="email@example.com">
-              <input id="link-password" type="password" placeholder="Password (min 8 chars)" minlength="8" required>
-              <button type="submit" class="btn-primary">Link Identity</button>
-            </form>
-            <p id="link-status" class="subtitle"></p>
-          </div>
         </div>
       </section>
     </main>
   </div>
 
-  <!-- Native <dialog> for E2EE / QR Verification -->
   <dialog id="info-dialog" class="modal-dialog">
     <form method="dialog">
       <header class="dialog-header">

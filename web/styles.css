@@ -19,6 +19,7 @@
   --primary-soft: light-dark(#ccfbf1, #134e4a);
   --online: #10b981;
   --relay: #f59e0b;
+  --danger: #ef4444;
   --radius: 14px;
 }
 
@@ -36,6 +37,124 @@ body {
   overflow: hidden;
 }
 
+/* Auth Screen */
+.auth-screen {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 430px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.08);
+}
+
+.auth-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--surface-alt);
+  padding: 4px;
+  border-radius: 12px;
+  gap: 4px;
+}
+
+.auth-tab {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 8px;
+  border-radius: 9px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.auth-tab.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.auth-form input,
+.search-box input,
+.search-row input,
+.composer input {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.auth-error {
+  color: var(--danger);
+  font-size: 13px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.tiny-note {
+  text-align: center;
+  font-size: 12px;
+}
+
+.full {
+  width: 100%;
+}
+
+/* Main App Shell */
 .app-shell {
   display: grid;
   grid-template-columns: 84px 1fr;
@@ -64,6 +183,12 @@ body {
   letter-spacing: -0.5px;
 }
 
+.brand-mark.large {
+  width: 52px;
+  height: 52px;
+  font-size: 18px;
+}
+
 .nav-items {
   display: flex;
   flex-direction: column;
@@ -84,7 +209,6 @@ body {
   gap: 4px;
   font-size: 11px;
   font-weight: 500;
-  transition: background 0.15s, color 0.15s;
 }
 
 .nav-btn:hover {
@@ -190,21 +314,10 @@ body {
   color: var(--muted);
 }
 
-.header-actions {
+.header-actions,
+.search-row {
   display: flex;
   gap: 8px;
-}
-
-.search-box input,
-.composer input,
-.inline-form input {
-  width: 100%;
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface-alt);
-  color: var(--text);
-  font-size: 14px;
 }
 
 .pending-banner {
@@ -239,7 +352,6 @@ body {
   border-radius: var(--radius);
   cursor: pointer;
   border: 1px solid transparent;
-  transition: background 0.15s;
 }
 
 .conv-item:hover {
@@ -386,6 +498,7 @@ body {
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
+  white-space: nowrap;
 }
 
 .btn-primary {
@@ -540,12 +653,6 @@ body {
   border-color: transparent;
 }
 
-.inline-form {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 8px;
-}
-
 .modal-dialog {
   margin: auto;
   border: 1px solid var(--border);
@@ -619,31 +726,4 @@ body {
 
 .switch input:checked + .slider::before {
   transform: translateX(20px);
-}
-
-@media (max-width: 780px) {
-  .app-shell {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr 64px;
-  }
-  .nav-rail {
-    order: 2;
-    flex-direction: row;
-    border-right: none;
-    border-top: 1px solid var(--border);
-    padding: 4px 8px;
-  }
-  .brand, .nav-footer {
-    display: none;
-  }
-  .nav-items {
-    flex-direction: row;
-    justify-content: space-around;
-  }
-  .chats-layout.active {
-    grid-template-columns: 1fr;
-  }
-  .sidebar-panel {
-    display: none;
-  }
 }
