@@ -42,7 +42,8 @@ class MessageSyncWorker @AssistedInject constructor(
         // 1. Flush due pending outbound messages
         val duePending = messageDao.getDuePendingMessages(now)
         for (pending in duePending) {
-            val msg = messageDao.getById(pending.messageId) ?: run {
+            val msg = messageDao.getById(pending.messageId)
+            if (msg == null) {
                 messageDao.removePending(pending.messageId)
                 continue
             }
